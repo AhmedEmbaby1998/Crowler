@@ -1,91 +1,66 @@
-﻿using System.Linq;
-using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
-using Pragmastat;
-
-namespace Crowler
+﻿namespace Crowler
 {
     internal class Program
     {
         private static string[] SamplesPath = new[]
         {
-            "D:\\SelfDevDemos\\Crowler\\Crowler\\Samples\\s1.txt",
-            "D:\\SelfDevDemos\\Crowler\\Crowler\\Samples\\s2.txt"
+            "Samples/s1.txt",
+            "Samples/s2.txt"
         };
-        static void Main(string[] args)
-        {
-            //read file as a string
-            string text = ReadText();
-            //split string by " "
-            string[] words = Split(text);
-            //store words in a datastructure
-            Dictionary<string, int> keyValuePairs = GetWordsFrequency(words);
-            //print each name with frequency
-            PrintWordsFrequency(keyValuePairs);
+        private static readonly char[] delimiters = { ' ', '\n', '\r' };
 
-        }
+        private static Dictionary<string, int> Frequency = new Dictionary<string, int>();
 
-        private static string ReadText()
+        private static object _lock = new();
+        static async Task Main(string[] args)
         {
-            string result = "";
-            foreach (var path in SamplesPath)
+            var Semaphore = new SemaphoreSlim(4);
+            var tasks = new List<Task>();
+
+            foreach (string path in SamplesPath)
             {
-                string text = File.ReadAllText(path);
-                result = result +" " + text;
-            }
-            return result;
-        }
-
-        private static string[] Split(string text)
-        {
-            List<string> list = new List<string>();
-            string word = "";
-            foreach (var ch in text)
-            {
-                if(ch == '\r')
-                    continue;
-
-                if ((ch == ' ' || ch == '\n') && word.Length != 0)
+                tasks.Add(Task.Run(async () =>
                 {
-                    list.Add(word);
-                    word = "";
-                }
-                else
-                {
-                    word += ch;
-                }
-            }
-            if (word != "")
-                list.Add(word);
+                    string text = await File.ReadAllTextAsync(path);
 
-            string[] arr=new string[list.Count];
-            int i = 0;
-            foreach (var item in list)
-            {
-                arr[i++] = item;
+                    await Semaphore.WaitAsync();
+                    try
+                    {
+                        ProcessText(text);
+                    }
+                    finally
+                    {
+                        Semaphore.Release();
+                    }
+                }));
             }
 
-            return arr;
+            await Task.WhenAll(tasks);
+            PrintWordsFrequency(Frequency);
         }
 
-        private static Dictionary<string,int> GetWordsFrequency(string[] words)
+        private static void ProcessText(string text)
         {
-            Dictionary<string, int> dict = new Dictionary<string, int>();
+            string[] words = text._Split(delimiters);
+            CalculateWordsFrequency(words);
+        }
+        private static void CalculateWordsFrequency(string[] words)
+        {
             foreach (var word in words)
             {
-                if (dict.ContainsKey(word))
+                lock (_lock)
                 {
-                    dict[word]++;
-                }
-                else
-                {
-                    dict[word] = 1;
+                    if (Frequency.ContainsKey(word))
+                    {
+                        Frequency[word]++;
+                    }
+                    else
+                    {
+                        Frequency[word] = 1;
+                    }
                 }
             }
-
-            return dict;
         }
-
         private static void PrintWordsFrequency(Dictionary<string, int> dict)
         {
             foreach (var kvp in dict)
