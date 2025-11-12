@@ -1,7 +1,11 @@
-﻿using System.Linq;
-using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
-using Pragmastat;
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Linq;
+using System.Threading;
+using System.Collections.Generic;
+// using Crowler.Helpers;
 
 namespace Crowler
 {
@@ -12,76 +16,64 @@ namespace Crowler
             "D:\\SelfDevDemos\\Crowler\\Crowler\\Samples\\s1.txt",
             "D:\\SelfDevDemos\\Crowler\\Crowler\\Samples\\s2.txt"
         };
-        static void Main(string[] args)
+
+        static async Task Main(string[] args)
         {
-            //read file as a string
-            string text = ReadText();
-            //split string by " "
-            string[] words = Split(text);
-            //store words in a datastructure
-            Dictionary<string, int> keyValuePairs = GetWordsFrequency(words);
-            //print each name with frequency
+            string text = await ReadTextAsync();
+
+
+            char[] delimiters = { ' ', '\n', '\r', '\t' };
+            string[] words = text.SplitString(delimiters);
+
+
+            Dictionary<string, int> keyValuePairs = GetWordsFrequencyParallel(words);
+
+
             PrintWordsFrequency(keyValuePairs);
 
+            Console.WriteLine($"\nTotal words: {words.Length}");
+            Console.WriteLine($"CPU cores used: {Environment.ProcessorCount}");
         }
 
-        private static string ReadText()
+
+        private static async Task<string> ReadTextAsync()
         {
-            string result = "";
-            foreach (var path in SamplesPath)
-            {
-                string text = File.ReadAllText(path);
-                result = result +" " + text;
-            }
-            return result;
+            /* StringBuilder result = new StringBuilder();
+
+             foreach (var path in SamplesPath)
+             {
+                 string text = await File.ReadAllTextAsync(path);
+                 result.Append(" ");
+                 result.Append(text);
+             }
+             return result.ToString();
+            */
+            return await File.ReadAllTextAsync(SamplesPath[0]);
         }
 
-        private static string[] Split(string text)
+
+        private static Dictionary<string, int> GetWordsFrequencyParallel(string[] words)
         {
-            List<string> list = new List<string>();
-            string word = "";
-            foreach (var ch in text)
+            var dict = new Dictionary<string, int>();
+            object lockObj = new object();
+
+            Parallel.ForEach(words, word =>
             {
-                if(ch == '\r')
-                    continue;
-
-                if ((ch == ' ' || ch == '\n') && word.Length != 0)
+                if (!string.IsNullOrWhiteSpace(word))
                 {
-                    list.Add(word);
-                    word = "";
+                    lock (lockObj)
+                    {
+                        if (dict.ContainsKey(word))
+                        {
+                            dict[word]++;
+                        }
+                        else
+                        {
+                            dict[word] = 1;
+                        }
+                    }
                 }
-                else
-                {
-                    word += ch;
-                }
-            }
-            if (word != "")
-                list.Add(word);
-
-            string[] arr=new string[list.Count];
-            int i = 0;
-            foreach (var item in list)
-            {
-                arr[i++] = item;
-            }
-
-            return arr;
-        }
-
-        private static Dictionary<string,int> GetWordsFrequency(string[] words)
-        {
-            Dictionary<string, int> dict = new Dictionary<string, int>();
-            foreach (var word in words)
-            {
-                if (dict.ContainsKey(word))
-                {
-                    dict[word]++;
-                }
-                else
-                {
-                    dict[word] = 1;
-                }
-            }
+            });
 
             return dict;
         }
@@ -93,7 +85,5 @@ namespace Crowler
                 Console.WriteLine($"{kvp.Key} : {kvp.Value}");
             }
         }
-
     }
 }
-
